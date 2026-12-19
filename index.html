@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SiliconLab — Microcontroller &amp; Digital Signal Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Top Instrument Control & Fault Injection Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-chip" aria-hidden="true">
+          <span class="chip-pin-row top"></span>
+          <span class="chip-core">SL</span>
+          <span class="chip-pin-row bottom"></span>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">
+            SILICONLAB
+            <span class="brand-badge">MCU-328P VIRTUAL BENCH</span>
+          </div>
+          <div class="brand-subtitle">100% Software Digital Signal &amp; Peripheral Simulator</div>
+        </div>
+      </div>
+
+      <!-- Master Simulation Controls -->
+      <div class="sim-controls" role="group" aria-label="Simulation controls">
+        <button id="btn-sim-toggle" class="ctrl-btn primary active" title="Run / Pause Simulation (Space)">
+          <span class="led-dot"></span>
+          <span class="btn-label">RUNNING</span>
+        </button>
+        <button id="btn-reset-mcu" class="ctrl-btn" title="Reset MCU registers and buffers">
+          RESET MCU
+        </button>
+        <div class="telemetry-pill" title="Virtual MCU Base Clock">
+          <span class="pill-key">F_CPU</span>
+          <span id="readout-fcpu" class="pill-val">16.0 MHz</span>
+        </div>
+        <div class="telemetry-pill" title="Decoded UART Errors">
+          <span class="pill-key">BUS ERR</span>
+          <span id="readout-err-count" class="pill-val ok">0</span>
+        </div>
+      </div>
+
+      <!-- Fault Injection Toggle Bar -->
+      <div class="fault-bar" role="group" aria-label="Fault injection switches">
+        <span class="fault-bar-label">FAULT INJECT</span>
+        <button class="fault-switch" data-fault="baudMismatch" aria-pressed="false"
+          title="Shifts UART clock timing to induce framing errors">
+          <span class="switch-led"></span>
+          <span class="switch-text">BAUD MISMATCH</span>
+        </button>
+        <button class="fault-switch" data-fault="noiseGlitch" aria-pressed="false"
+          title="Injects EMI spikes and bit glitches on traces">
+          <span class="switch-led"></span>
+          <span class="switch-text">NOISE / GLITCH</span>
+        </button>
+        <button class="fault-switch" data-fault="floatingPin" aria-pressed="false"
+          title="Leaves ADC0 floating (Hi-Z) with 60Hz mains hum">
+          <span class="switch-led"></span>
+          <span class="switch-text">FLOATING PIN</span>
+        </button>
+        <button class="fault-switch" data-fault="clkJitter" aria-pressed="false"
+          title="Introduces oscillator jitter affecting CLK &amp; PWM edges">
+          <span class="switch-led"></span>
+          <span class="switch-text">CLK JITTER</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workbench Grid -->
+    <main class="workbench">
+      <!-- Top-Left: Interactive Node-and-Wire Hardware Canvas -->
+      <section class="panel panel-canvas" aria-label="Hardware Node and Wire Canvas">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-dot cyan"></span>
+            HARDWARE TOPOLOGY &amp; SIGNAL TRACES
+          </div>
+          <div class="panel-actions">
+            <span class="hint-text">Drag nodes • Click trace to highlight channel</span>
+            <button id="btn-reset-layout" class="mini-btn" title="Reset node positions">ALIGN NODES</button>
+          </div>
+        </div>
+
+        <div id="pcb-viewport" class="pcb-viewport">
+          <canvas id="pcb-wires-canvas" class="pcb-wires-canvas"></canvas>
+
+          <!-- Node 1: Virtual Microcontroller -->
+          <article id="node-mcu" class="hw-node node-mcu" data-node="mcu">
+            <header class="node-header" data-drag-handle>
+              <div class="node-title-group">
+                <span class="node-badge mcu">U1 • MCU</span>
+                <span class="node-name">ATmega328P-Sim</span>
+              </div>
+              <span id="mcu-status-led" class="status-led on" title="MCU Active"></span>
+            </header>
+            <div class="node-body mcu-body">
+              <div class="mcu-package">
+                <div class="pin-col left">
+                  <div class="pin-row" data-channel="adc" data-pin="mcu-adc">
+                    <span class="pin-pad adc" id="pin-mcu-adc"></span>
+                    <span class="pin-label">PC0 / ADC0</span>
+                    <span id="mcu-pin-adc-badge" class="pin-state">2.50V</span>
+                  </div>
+                  <div class="pin-row" data-channel="clk" data-pin="mcu-clk">
+                    <span class="pin-pad clk" id="pin-mcu-clk"></span>
+                    <span class="pin-label">PB0 / CLKOUT</span>
+                    <span id="mcu-pin-clk-badge" class="pin-state">1.0 kHz</span>
+                  </div>
+                </div>
+
+                <div class="mcu-die">
+                  <div class="die-notch"></div>
+                  <div class="die-title">SILICON-8X</div>
+                  <div class="die-metrics">
+                    <div><span>SYS</span><strong id="die-sys">RUN</strong></div>
+                    <div><span>PWM</span><strong id="die-pwm">50%</strong></div>
+                    <div><span>BAUD</span><strong id="die-baud">9600</strong></div>
+                  </div>
+                  <label class="adc-link-toggle" title="Automatically couple ADC0 potentiometer to OCR1A Duty Cycle">
+                    <input type="checkbox" id="chk-adc-pwm-link" />
+                    <span>ADC → PWM</span>
+                  </label>
+                </div>
+
+                <div class="pin-col right">
+                  <div class="pin-row right" data-channel="pwm" data-pin="mcu-pwm">
+                    <span id="mcu-pin-pwm-badge" class="pin-state">50%</span>
+                    <span class="pin-label">PB1 / OC1A</span>
+                    <span class="pin-pad pwm" id="pin-mcu-pwm"></span>
+                  </div>
+                  <div class="pin-row right" data-channel="uart" data-pin="mcu-uart">
+                    <span id="mcu-pin-uart-badge" class="pin-state">TX</span>
+                    <span class="pin-label">PD1 / TXD</span>
+                    <span class="pin-pad uart" id="pin-mcu-uart"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Node 2: Potentiometer (ADC) -->
+          <article id="node-pot" class="hw-node node-pot" data-node="pot">
+            <header class="node-header" data-drag-handle>
+              <div class="node-title-group">
+                <span class="node-badge adc">RV1 • ADC</span>
+                <span class="node-name">Potentiometer</span>
+              </div>
+              <span id="pot-float-warn" class="fault-tag hidden">HI-Z FLOAT</span>
+            </header>
+            <div class="node-body pot-body">
+              <div class="pot-top-row">
+                <div id="pot-knob" class="pot-knob" role="slider" tabindex="0" aria-label="Potentiometer voltage"
+                  aria-valuemin="0" aria-valuemax="500" aria-valuenow="250"
+                  title="Drag up/down or scroll to adjust voltage">
+                  <div class="pot-dial-ring"></div>
+                  <div id="pot-pointer" class="pot-pointer"></div>
+                </div>
+                <div class="pot-readouts">
+                  <div class="pot-volt"><span id="pot-volts">2.50</span> V</div>
+                  <div class="pot-raw">RAW: <span id="pot-raw-10">512</span> / 1023</div>
+                  <div class="pot-hex">ADCH: <span id="pot-raw-8">0x80</span></div>
+                </div>
+              </div>
+              <input id="pot-slider" class="pot-slider" type="range" min="0" max="255" value="128"
+                aria-label="Potentiometer slider" />
+              <div class="node-pin-footer right" data-channel="adc">
+                <span class="pin-label">WIPER → ADC0</span>
+                <span class="pin-pad adc" id="pin-pot-out"></span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Node 3: PWM LED & Micro-Servo -->
+          <article id="node-pwm" class="hw-node node-pwm" data-node="pwm">
+            <header class="node-header" data-drag-handle>
+              <div class="node-title-group">
+                <span class="node-badge pwm">D1 / M1 • PWM</span>
+                <span class="node-name">PWM LED &amp; Servo</span>
+              </div>
+              <span id="pwm-active-badge" class="pin-state">ACTIVE</span>
+            </header>
+            <div class="node-body pwm-body">
+              <div class="actuator-grid">
+                <!-- Glowing PWM LED -->
+                <div class="led-module">
+                  <div class="led-housing">
+                    <div id="pwm-led-glow" class="pwm-led-glow"></div>
+                    <div id="pwm-led-bulb" class="pwm-led-bulb"></div>
+                  </div>
+                  <div class="act-label">LED BRIGHTNESS</div>
+                  <div id="pwm-led-pct" class="act-val">50.2%</div>
+                </div>
+
+                <!-- Micro-Servo Gauge -->
+                <div class="servo-module">
+                  <svg class="servo-svg" viewBox="0 0 100 66" aria-label="Servo angle indicator">
+                    <path class="servo-arc-bg" d="M 14 54 A 36 36 0 0 1 86 54" />
+                    <path id="servo-arc-active" class="servo-arc-active" d="M 14 54 A 36 36 0 0 1 86 54" />
+                    <circle cx="50" cy="54" r="7" class="servo-hub" />
+                    <g id="servo-horn" transform="translate(50,54) rotate(0)">
+                      <rect x="-3" y="-34" width="6" height="34" rx="3" class="servo-arm" />
+                      <circle cx="0" cy="-28" r="1.6" class="servo-tip" />
+                    </g>
+                  </svg>
+                  <div class="act-label">SERVO ANGLE</div>
+                  <div id="pwm-servo-deg" class="act-val">90°</div>
+                </div>
+              </div>
+              <div class="node-pin-footer left" data-channel="pwm">
+                <span class="pin-pad pwm" id="pin-pwm-in"></span>
+                <span class="pin-label">OC1A IN • <span id="pwm-freq-readout">488 Hz</span></span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Node 4: Serial Terminal -->
+          <article id="node-uart" class="hw-node node-uart" data-node="uart">
+            <header class="node-header" data-drag-handle>
+              <div class="node-title-group">
+                <span class="node-badge uart">J1 • UART</span>
+                <span class="node-name">Serial Terminal</span>
+              </div>
+              <div class="uart-header-ctrls">
+                <select id="uart-term-baud" class="mini-select" title="Terminal expected baud rate">
+                  <option value="2400">2400</option>
+                  <option value="4800">4800</option>
+                  <option value="9600" selected>9600</option>
+                  <option value="19200">19200</option>
+                  <option value="38400">38400</option>
+                  <option value="115200">115200</option>
+                </select>
+                <button id="btn-uart-clear" class="mini-btn">CLR</button>
+              </div>
+            </header>
+            <div class="node-body uart-body">
+              <div id="uart-baud-status" class="uart-baud-bar ok">
+                <span>RX LOCK: 9600 bps (8N1)</span>
+                <span id="uart-err-badge">0 ERR</span>
+              </div>
+              <div id="uart-console" class="uart-console" aria-live="polite"></div>
+              <div class="uart-tx-bar">
+                <input id="uart-tx-input" type="text" maxlength="24" value="SL:OK" placeholder="Packet ASCII..."
+                  aria-label="Custom UART packet text" />
+                <button id="btn-uart-send" class="mini-btn accent">SEND</button>
+              </div>
+              <div class="node-pin-footer left" data-channel="uart">
+                <span class="pin-pad uart" id="pin-uart-in"></span>
+                <span class="pin-label">RXD ← PD1</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Live 8-Bit Register Inspector -->
+      <aside class="panel panel-registers" aria-label="Live Register Inspector">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-dot emerald"></span>
+            LIVE REGISTER INSPECTOR
+          </div>
+          <span class="hint-text">Click bits to toggle</span>
+        </div>
+        <div id="register-list" class="register-list"></div>
+      </aside>
+
+      <!-- Bottom Full-Width: Real-Time Oscilloscope & Logic Analyzer -->
+      <section class="panel panel-scope" aria-label="Oscilloscope and Logic Analyzer">
+        <div class="panel-header scope-header">
+          <div class="panel-title">
+            <span class="panel-dot amber"></span>
+            OSCILLOSCOPE &amp; LOGIC ANALYZER
+          </div>
+
+          <div class="scope-controls">
+            <div class="channel-pills" role="group" aria-label="Channel visibility">
+              <button class="ch-pill active" data-ch="clk"><span class="swatch clk"></span>CLK</button>
+              <button class="ch-pill active" data-ch="pwm"><span class="swatch pwm"></span>PWM</button>
+              <button class="ch-pill active" data-ch="uart"><span class="swatch uart"></span>UART TX</button>
+              <button class="ch-pill active" data-ch="adc"><span class="swatch adc"></span>ADC0</button>
+              <button id="btn-decoder-toggle" class="ch-pill active"
+                title="Toggle UART Protocol Frame Decoder">DECODE</button>
+            </div>
+
+            <div class="scope-divider"></div>
+
+            <div class="timebase-group">
+              <button id="btn-zoom-out" class="mini-btn" title="Zoom Out Timebase">−</button>
+              <span id="scope-timebase" class="timebase-readout">1.0 ms/div</span>
+              <button id="btn-zoom-in" class="mini-btn" title="Zoom In Timebase">+</button>
+            </div>
+
+            <div class="scope-divider"></div>
+
+            <select id="scope-trigger" class="mini-select" title="Trigger Source">
+              <option value="auto">TRIG: FREE</option>
+              <option value="pwm" selected>TRIG: PWM ↑</option>
+              <option value="uart">TRIG: UART ↓</option>
+            </select>
+
+            <button id="btn-scope-pause" class="mini-btn accent" title="Pause / Resume Scope Capture">PAUSE</button>
+          </div>
+        </div>
+
+        <div class="scope-canvas-wrap">
+          <canvas id="scope-canvas" class="scope-canvas"></canvas>
+          <div id="scope-scrub-hint" class="scope-scrub-hint hidden">
+            PAUSED — Drag horizontally to pan buffer • Scroll to zoom
+          </div>
+        </div>
+
+        <footer class="scope-measurements">
+          <div class="meas-item"><span class="meas-k">CLK FREQ</span><span id="meas-clk-freq" class="meas-v clk">1.00
+              kHz</span></div>
+          <div class="meas-item"><span class="meas-k">PWM DUTY</span><span id="meas-pwm-duty"
+              class="meas-v pwm">50.2%</span></div>
+          <div class="meas-item"><span class="meas-k">PWM WIDTH</span><span id="meas-pwm-width" class="meas-v pwm">502
+              µs</span></div>
+          <div class="meas-item"><span class="meas-k">ADC0 AVG</span><span id="meas-adc-avg" class="meas-v adc">2.50
+              V</span></div>
+          <div class="meas-item"><span class="meas-k">UART LAST</span><span id="meas-uart-last" class="meas-v uart">0x4F
+              'O'</span></div>
+          <div class="meas-item"><span class="meas-k">CURSOR</span><span id="meas-cursor" class="meas-v">—</span></div>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <script defer src="src/simEngine.js"></script>
+  <script defer src="src/canvasNodes.js"></script>
+  <script defer src="src/registerPanel.js"></script>
+  <script defer src="src/scopeRenderer.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+
+</html>
